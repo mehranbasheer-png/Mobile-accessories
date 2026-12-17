@@ -1,4 +1,4 @@
-name: 4-AI Team (Gemini + Claude + DeepSeek + ChatGPT)
+name: 4-AI Team Audit
 
 on:
   workflow_dispatch:
@@ -6,120 +6,32 @@ on:
     branches: [ "main" ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  gemini-security:
-    name: "1. Gemini - Security & Bug Check"
+  audit:
+    name: "4-AI Review"
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Run Gemini Audit
-        env:
-          API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          python3 - << 'EOF'
-          import os, json, urllib.request, glob
-          key = os.environ.get("API_KEY")
-          if not key:
-              print("GEMINI_API_KEY missing. Skipping.")
-              exit(0)
-          files = [f for f in glob.glob("**/*.*", recursive=True) if f.endswith((".html", ".js", ".css"))][:10]
-          code = "\n".join([f"--- {f} ---\n" + open(f, errors="ignore").read()[:1200] for f in files])
-          prompt = "Check this mobile accessories & repair website code for security issues, virus patterns, or bugs:\n" + code
-          url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
-          req = urllib.request.Request(url, data=json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode(), headers={"Content-Type": "application/json"})
-          try:
-              with urllib.request.urlopen(req) as r:
-                  print(json.loads(r.read())["candidates"][0]["content"]["parts"][0]["text"])
-          except Exception as e:
-              print("Gemini Error:", e)
-          EOF
 
-  claude-architect:
-    name: "2. Claude - UI/UX & Structure Review"
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run Claude Review
-        env:
-          API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          python3 - << 'EOF'
-          import os, json, urllib.request, glob
-          key = os.environ.get("API_KEY")
-          if not key:
-              print("ANTHROPIC_API_KEY missing. Skipping.")
-              exit(0)
-          files = [f for f in glob.glob("**/*.*", recursive=True) if f.endswith((".html", ".js", ".css"))][:20]
-          prompt = f"Review these files for a Mobile Accessories Shop & Repair Center website. Suggest UI/UX improvements:\n{files}"
-          req = urllib.request.Request(
-              "https://api.anthropic.com/v1/messages",
-              data=json.dumps({"model": "claude-3-5-sonnet-20241022", "max_tokens": 800, "messages": [{"role": "user", "content": prompt}]}).encode(),
-              headers={"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"}
-          )
-          try:
-              with urllib.request.urlopen(req) as r:
-                  print(json.loads(r.read())["content"][0]["text"])
-          except Exception as e:
-              print("Claude Error:", e)
-          EOF
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
-  deepseek-logic:
-    name: "3. DeepSeek - Code & Repair Flow Logic"
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run DeepSeek Logic Check
+      - name: Run 4-AI audit
         env:
-          API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: |
-          python3 - << 'EOF'
-          import os, json, urllib.request, glob
-          key = os.environ.get("API_KEY")
-          if not key:
-              print("DEEPSEEK_API_KEY missing. Skipping.")
-              exit(0)
-          files = [f for f in glob.glob("**/*.*", recursive=True) if f.endswith((".html", ".js", ".css"))][:10]
-          code = "\n".join([f"--- {f} ---\n" + open(f, errors="ignore").read()[:1200] for f in files])
-          prompt = "Analyze this code for logic errors, broken forms, or slow performance:\n" + code
-          req = urllib.request.Request(
-              "https://api.deepseek.com/chat/completions",
-              data=json.dumps({"model": "deepseek-chat", "messages": [{"role": "user", "content": prompt}]}).encode(),
-              headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
-          )
-          try:
-              with urllib.request.urlopen(req) as r:
-                  print(json.loads(r.read())["choices"][0]["message"]["content"])
-          except Exception as e:
-              print("DeepSeek Error:", e)
-          EOF
+          GEMINI_API_KEY:    ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEEPSEEK_API_KEY:  ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENAI_API_KEY:    ${{ secrets.OPENAI_API_KEY }}
+        run: python run_multi_ai_review.py
 
-  chatgpt-seo:
-    name: "4. ChatGPT - SEO & Customer Features"
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run ChatGPT SEO Check
-        env:
-          API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: |
-          python3 - << 'EOF'
-          import os, json, urllib.request, glob
-          key = os.environ.get("API_KEY")
-          if not key:
-              print("OPENAI_API_KEY missing. Skipping.")
-              exit(0)
-          files = [f for f in glob.glob("**/*.*", recursive=True) if f.endswith((".html", ".js", ".css"))][:20]
-          prompt = f"Suggest SEO titles, meta tags, and customer conversion ideas for this Mobile Accessories & Repairing site. Files: {files}"
-          req = urllib.request.Request(
-              "https://api.openai.com/v1/chat/completions",
-              data=json.dumps({"model": "gpt-4o-mini", "messages": [{"role": "user", "content": prompt}]}).encode(),
-              headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"}
-          )
-          try:
-              with urllib.request.urlopen(req) as r:
-                  print(json.loads(r.read())["choices"][0]["message"]["content"])
-          except Exception as e:
-              print("ChatGPT Error:", e)
-          EOF
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-review-reports
+          path: review_reports/
+          retention-days: 30
